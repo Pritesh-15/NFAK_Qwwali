@@ -342,13 +342,28 @@
       events: {
         'onReady': function(){
           isReady = true;
+          clearTimeout(watchdog);
           player.setVolume(document.getElementById('volume').value);
           updateTrackMeta();
           setStatusReady();
         },
-        'onStateChange': onStateChange
+        'onStateChange': onStateChange,
+        'onError': function(e){
+          var messages = {
+            2: 'Invalid playlist/video parameter.',
+            5: 'This content can\'t play in the HTML5 player.',
+            100: 'Playlist or video not found — it may be private or deleted.',
+            101: 'The owner has disabled embedding for this content.',
+            150: 'The owner has disabled embedding for this content.'
+          };
+          var msg = messages[e.data] || 'Something went wrong loading the playlist.';
+          document.getElementById('statusText').textContent = msg;
+          document.getElementById('trackTitle').textContent = msg;
+          document.getElementById('trackArtist').textContent = 'Check the playlist link and try again';
+        }
       }
     });
+
   };
 
   function setStatusReady(){
@@ -433,8 +448,29 @@
     var dur = player.getDuration() || 0;
     player.seekTo(dur * pct, true);
   });
+  // If YouTube can't be reached (company firewall, offline, blocked network),
+  // the API script never loads, so this must live outside the API-ready callback.
+  function showConnectionProblem(){
+    if (isReady) return;
+    var tip = "Can't reach YouTube. A firewall, proxy or network filter may be blocking it (common on office networks). " +
+              "If you opened this file directly, serve it over http(s) instead of file://.";
+    var title = document.getElementById('trackTitle');
+    var artist = document.getElementById('trackArtist');
+    document.getElementById('statusText').textContent = "Can't reach YouTube";
+    title.textContent = "Can't reach YouTube";
+    artist.textContent = 'Network or firewall may be blocking it';
+    title.style.whiteSpace = 'normal';
+    artist.style.whiteSpace = 'normal';
+    document.getElementById('trackCounter').textContent = 'Offline';
+    document.querySelector('.meta').title = tip;
+    document.getElementById('statusPill').title = tip;
+  }
+
+  var watchdog = setTimeout(showConnectionProblem, 12000);
+
   var tag = document.createElement('script');
   tag.src = "https://www.youtube.com/iframe_api";
+  tag.onerror = function(){ clearTimeout(watchdog); showConnectionProblem(); };
   document.head.appendChild(tag);
 </script>
 </body>
